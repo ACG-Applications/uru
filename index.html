@@ -1030,6 +1030,152 @@
     color: #fff;
     background: var(--accent);
   }
+
+      /* ---- kanji bank ---- */
+      /* A character marked known keeps its ruby element but loses its reading,
+         so only the kanji you have not met yet stay annotated. */
+      ruby.known rt {
+        display: none;
+      }
+
+      .kanji-panel {
+        position: fixed;
+        inset: 0;
+        z-index: 70;
+        display: none;
+        padding: 1rem;
+        background: rgba(0, 0, 0, 0.45);
+        -webkit-backdrop-filter: blur(3px);
+        backdrop-filter: blur(3px);
+      }
+      body.kanji-open .kanji-panel {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .kanji-sheet {
+        width: min(680px, 100%);
+        max-height: 86vh;
+        overflow: auto;
+        padding: 1rem 1.1rem 1.1rem;
+        border-radius: 16px;
+        border: 1px solid var(--block-border);
+        background: var(--block-bg);
+        box-shadow: 0 14px 44px rgba(0, 0, 0, 0.3);
+      }
+
+      .kanji-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        margin-bottom: 0.35rem;
+      }
+      .kanji-head h2 {
+        margin: 0;
+        font-size: 1rem;
+        letter-spacing: 0.02em;
+      }
+      .kanji-close {
+        width: 1.9rem;
+        height: 1.9rem;
+        border: none;
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.08);
+        color: var(--text-main);
+        font-size: 0.95rem;
+        cursor: pointer;
+      }
+      body.dark-mode .kanji-close {
+        background: rgba(255, 255, 255, 0.12);
+      }
+
+      .kanji-sub {
+        margin: 0 0 0.85rem;
+        font-size: 0.78rem;
+        color: var(--meta-text);
+        line-height: 1.5;
+      }
+
+      .kanji-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+        gap: 0.4rem;
+      }
+
+      .kanji-tile {
+        font: inherit;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.1rem;
+        padding: 0.4rem 0.2rem 0.35rem;
+        border-radius: 10px;
+        border: 1px solid var(--btn-border);
+        background: var(--btn-bg);
+        color: var(--text-main);
+        line-height: 1.1;
+        transition:
+          background 0.15s,
+          border-color 0.15s,
+          color 0.15s;
+      }
+      .kanji-tile:hover {
+        border-color: var(--accent);
+      }
+      .kanji-tile .k {
+        font-size: 1.35rem;
+        font-weight: 600;
+      }
+      .kanji-tile .r {
+        font-size: 0.66rem;
+        color: var(--furi-text);
+        min-height: 1em;
+      }
+      .kanji-tile[aria-pressed="true"] {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .kanji-tile[aria-pressed="true"] .r {
+        color: rgba(255, 255, 255, 0.78);
+      }
+
+      .kanji-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        margin-top: 0.9rem;
+        font-size: 0.76rem;
+        color: var(--meta-text);
+      }
+      .kanji-foot button {
+        font: inherit;
+        font-size: 0.76rem;
+        padding: 0.4rem 0.7rem;
+        border-radius: 999px;
+        border: 1px solid var(--btn-border);
+        background: var(--btn-bg);
+        color: var(--btn-text);
+        cursor: pointer;
+      }
+      .kanji-foot button:hover {
+        border-color: var(--accent);
+        color: var(--text-main);
+      }
+
+      @media (max-width: 560px) {
+        .kanji-grid {
+          grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+        }
+        .kanji-sheet {
+          max-height: 92vh;
+          padding: 0.8rem 0.8rem 0.9rem;
+        }
+      }
 </style>
   </head>
   <body class="show-furi show-en">
@@ -1100,6 +1246,15 @@
             title="Increase font size &amp; weight"
           >
             A⁺ <span class="tl">Size / Weight</span>
+          </button>
+          <button
+            class="toggle"
+            id="kanjiBtn"
+            aria-pressed="false"
+            aria-label="Kanji bank"
+            title="Kanji you know — their furigana hides everywhere"
+          >
+            漢 <span class="tl" id="kanjiCount">0/0</span>
           </button>
         </div>
 
@@ -3129,6 +3284,148 @@ function startLineSequence(block, btn) {
           },
           { once: true },
         );
+
+        /* ---------- kanji bank ---------- */
+        /* Marking a character known hides its furigana wherever it appears, so
+           knowledge accumulates per character rather than per line: learn 君
+           once and all eight occurrences go bare. */
+        (function kanjiBank() {
+          var KEY = "knownKanji";
+          var stored = pref(KEY, []);
+          var known = {};
+          (Array.isArray(stored) ? stored : []).forEach(function (k) {
+            if (k) known[k] = true;
+          });
+
+          var rubies = Array.prototype.slice.call(
+            document.querySelectorAll("main ruby"),
+          );
+          var readings = {};
+          rubies.forEach(function (rb) {
+            var rt = rb.querySelector("rt");
+            var base = "";
+            Array.prototype.forEach.call(rb.childNodes, function (n) {
+              if (n.nodeType === 3) base += n.nodeValue;
+            });
+            base = base.replace(/\s+/g, "");
+            if (!base) return;
+            rb.setAttribute("data-k", base);
+            if (!readings[base] && rt) readings[base] = rt.textContent.trim();
+          });
+
+          var chars = Object.keys(readings).sort(function (a, b) {
+            return a.localeCompare(b, "ja");
+          });
+          if (!chars.length) return;
+
+          var btn = document.getElementById("kanjiBtn");
+          var countEl = document.getElementById("kanjiCount");
+          var progressEl = null;
+
+          function knownCount() {
+            return chars.filter(function (k) {
+              return known[k];
+            }).length;
+          }
+
+          function apply() {
+            rubies.forEach(function (rb) {
+              var k = rb.getAttribute("data-k");
+              rb.classList.toggle("known", !!(k && known[k]));
+            });
+            if (countEl) countEl.textContent = knownCount() + "/" + chars.length;
+            if (progressEl) {
+              progressEl.textContent =
+                knownCount() + " of " + chars.length + " known";
+            }
+          }
+
+          function persist() {
+            savePref(KEY, Object.keys(known));
+          }
+
+          var panel = document.createElement("div");
+          panel.className = "kanji-panel";
+          panel.setAttribute("aria-hidden", "true");
+          panel.innerHTML =
+            '<div class="kanji-sheet" role="dialog" aria-modal="true" aria-label="Kanji bank">' +
+            '<div class="kanji-head"><h2>漢 Kanji bank</h2>' +
+            '<button type="button" class="kanji-close" aria-label="Close">✕</button></div>' +
+            '<p class="kanji-sub">Tap a kanji you recognise — its furigana then hides everywhere on the page. ' +
+            '<span id="kanjiProgress"></span></p>' +
+            '<div class="kanji-grid"></div>' +
+            '<div class="kanji-foot"><button type="button" class="kanji-reset">Mark none known</button>' +
+            "<span>Saved on this device · applies to future songs too</span></div>" +
+            "</div>";
+          document.body.appendChild(panel);
+
+          progressEl = panel.querySelector("#kanjiProgress");
+          var grid = panel.querySelector(".kanji-grid");
+
+          chars.forEach(function (k) {
+            var tile = document.createElement("button");
+            tile.type = "button";
+            tile.className = "kanji-tile";
+            tile.setAttribute("data-k", k);
+            tile.setAttribute("aria-pressed", known[k] ? "true" : "false");
+            var big = document.createElement("span");
+            big.className = "k";
+            big.textContent = k;
+            var small = document.createElement("span");
+            small.className = "r";
+            small.textContent = readings[k] || "";
+            tile.appendChild(big);
+            tile.appendChild(small);
+            tile.addEventListener("click", function () {
+              if (known[k]) delete known[k];
+              else known[k] = true;
+              tile.setAttribute("aria-pressed", known[k] ? "true" : "false");
+              apply();
+              persist();
+            });
+            grid.appendChild(tile);
+          });
+
+          function openPanel() {
+            document.body.classList.add("kanji-open");
+            panel.setAttribute("aria-hidden", "false");
+            if (btn) btn.setAttribute("aria-pressed", "true");
+          }
+          function closePanel() {
+            document.body.classList.remove("kanji-open");
+            panel.setAttribute("aria-hidden", "true");
+            if (btn) btn.setAttribute("aria-pressed", "false");
+          }
+
+          if (btn) {
+            btn.addEventListener("click", function (e) {
+              e.stopPropagation();
+              if (document.body.classList.contains("kanji-open")) closePanel();
+              else openPanel();
+            });
+          }
+          panel
+            .querySelector(".kanji-close")
+            .addEventListener("click", closePanel);
+          panel.addEventListener("click", function (e) {
+            if (e.target === panel) closePanel();
+          });
+          panel
+            .querySelector(".kanji-reset")
+            .addEventListener("click", function () {
+              known = {};
+              Array.prototype.forEach.call(grid.children, function (t) {
+                t.setAttribute("aria-pressed", "false");
+              });
+              apply();
+              persist();
+            });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") closePanel();
+          });
+
+          apply();
+        })();
       })();
     </script>
   </body>
