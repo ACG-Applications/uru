@@ -1207,7 +1207,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 01"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -1255,7 +1255,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 02"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -1332,7 +1332,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 03"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -1422,7 +1422,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 04"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -1486,7 +1486,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 05"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -1549,7 +1549,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 06"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -1616,7 +1616,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 07"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -1678,7 +1678,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 08"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -1775,7 +1775,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 09"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -1842,7 +1842,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 10"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -1900,7 +1900,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 11"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -1963,7 +1963,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 12"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -2024,7 +2024,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 13"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -2106,7 +2106,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 14"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -2174,7 +2174,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 15"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -2231,7 +2231,7 @@
             class="loop-btn"
             aria-label="Toggle loop for block 16"
             aria-pressed="false"
-            title="Loop this block"
+            title="Loop this block — full audio and read-through"
           >
             🔁
           </button>
@@ -2577,6 +2577,15 @@ function stepLineSequence() {
   if (!s) return;
 
   if (s.i >= s.lines.length) {
+    // Loop is the block's toggle: with it on, the read-through starts again
+    // rather than stopping. Only loop if a recording actually played, so a
+    // block with no sentence audio cannot spin.
+    if (s.loop && s.anyPlayed) {
+      s.i = 0;
+      s.anyPlayed = false;
+      setTimeout(stepLineSequence, 450);
+      return;
+    }
     stopLineSequence();
     return;
   }
@@ -2595,6 +2604,8 @@ function stepLineSequence() {
     // a short breath between sentences
     setTimeout(stepLineSequence, 380);
   });
+
+  if (ok && seqState === s) s.anyPlayed = true;
 
   if (!ok) {
     setTimeout(stepLineSequence, 0);
@@ -2621,10 +2632,14 @@ function startLineSequence(block, btn) {
   if (!lines.length) return;
 
   var labelEl = block.querySelector(".audio-label");
+  var loopBtn = block.querySelector(".loop-btn");
   seqState = {
     lines: lines,
     i: 0,
     btn: btn,
+    block: block,
+    loop: !!(loopBtn && loopBtn.getAttribute("aria-pressed") === "true"),
+    anyPlayed: false,
     name: labelEl ? labelEl.textContent.replace(/\s+/g, " ").trim() : "Block",
   };
   btn.setAttribute("aria-pressed", "true");
@@ -2793,6 +2808,10 @@ function startLineSequence(block, btn) {
               // If this block is currently playing, update the live audio element
               if (currentBlock === block && currentAudio) {
                 currentAudio.loop = on;
+              }
+              // A sentence read-through picks the change up on its next lap
+              if (seqState && seqState.block === block) {
+                seqState.loop = on;
               }
             });
           }
