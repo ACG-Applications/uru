@@ -3313,9 +3313,9 @@ function startLineSequence(block, btn) {
             if (!readings[base] && rt) readings[base] = rt.textContent.trim();
           });
 
-          var chars = Object.keys(readings).sort(function (a, b) {
-            return a.localeCompare(b, "ja");
-          });
+          // Document order: the bank runs left to right with the song, so marking
+          // them off follows the music instead of hunting through a codepoint sort.
+          var chars = Object.keys(readings);
           if (!chars.length) return;
 
           var btn = document.getElementById("kanjiBtn");
